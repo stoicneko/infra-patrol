@@ -106,6 +106,8 @@ kubectl apply -f deploy/rbac.yaml
 kubectl auth can-i --list --as=system:serviceaccount:infra-patrol:k8s-diag
 ```
 
+[deploy/verify-rbac.sh](deploy/verify-rbac.sh) 可在任意集群上一键核对：只读权限齐全、secrets 与所有写操作被拒绝，并以该 ServiceAccount 身份完整跑一遍 `k8s-diag scan --all`。CI 的 `kind-rbac` 任务会在注入故障的 kind 集群上执行它。
+
 ---
 
 ## 真机实测结果（脱敏）

@@ -31,3 +31,24 @@ jobs:
       - name: bash -n syntax check
         run: find . -name '*.sh' -print0 | xargs -0 -n1 bash -n
       - run: make test-shell
+
+  kind-rbac:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: k8s-diag/go.mod
+          cache-dependency-path: k8s-diag/go.sum
+      - run: make build
+      - name: Install JSON Schema validator
+        run: pipx install check-jsonschema
+      - uses: helm/kind-action@v1
+        with:
+          cluster_name: infra-patrol-it
+      - name: Inject faults
+        run: |
+          kubectl apply -f k8s-diag/testdata/fault-injection.yaml
+          kubectl wait --for=condition=PodScheduled=false pod/pending-pod -n patrol-demo --timeout=120s
+      - name: Verify least-privilege RBAC (k8s-diag runs as the read-only ServiceAccount)
+        run: deploy/verify-rbac.sh K8S_POD_PENDING K8S_WORKLOAD_NO_RESOURCES
