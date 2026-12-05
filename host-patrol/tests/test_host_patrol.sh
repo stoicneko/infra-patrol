@@ -4,7 +4,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 
-echo "[1/10] Checking bash -n syntax on all shell scripts..."
+echo "[1/11] Checking bash -n syntax on all shell scripts..."
 SHELL_SCRIPTS=(
   "${REPO_ROOT}/patrol-all.sh"
   "${REPO_ROOT}/host-patrol/patrol.sh"
@@ -15,7 +15,7 @@ for script in "${SHELL_SCRIPTS[@]}"; do
   bash -n "$script"
 done
 
-echo "[2/10] Verifying zero CRLF bytes in all .sh files..."
+echo "[2/11] Verifying zero CRLF bytes in all .sh files..."
 for script in "${SHELL_SCRIPTS[@]}"; do
   if grep -q $'\r' "$script"; then
     echo "FAIL: CRLF detected in $script" >&2
@@ -23,7 +23,7 @@ for script in "${SHELL_SCRIPTS[@]}"; do
   fi
 done
 
-echo "[3/10] Testing host-patrol/patrol.sh --mock --format json..."
+echo "[3/11] Testing host-patrol/patrol.sh --mock --format json..."
 MOCK_JSON="$(bash "${REPO_ROOT}/host-patrol/patrol.sh" --mock --format json)"
 printf '%s\n' "$MOCK_JSON" | jq -e '
   .source == "host-patrol" and
@@ -49,7 +49,7 @@ for code in "${REQUIRED_CODES[@]}"; do
   fi
 done
 
-echo "[4/10] Testing host-patrol/patrol.sh --local --format json..."
+echo "[4/11] Testing host-patrol/patrol.sh --local --format json..."
 LOCAL_JSON="$(bash "${REPO_ROOT}/host-patrol/patrol.sh" --local --format json)"
 printf '%s\n' "$LOCAL_JSON" | jq -e '
   .source == "host-patrol" and
@@ -61,7 +61,7 @@ printf '%s\n' "$LOCAL_JSON" | jq -e '
   (.summary.crit == ([.findings[] | select(.severity == "CRIT")] | length))
 ' >/dev/null
 
-echo "[5/10] Testing that a hung SSH session is bounded by SSH_CMD_TIMEOUT..."
+echo "[5/11] Testing that a hung SSH session is bounded by SSH_CMD_TIMEOUT..."
 STUB_DIR="$(mktemp -d)"
 trap 'rm -rf "$STUB_DIR"' EXIT
 printf '#!/usr/bin/env bash\nsleep 30\n' > "${STUB_DIR}/ssh"
@@ -76,7 +76,7 @@ if [[ "$elapsed" -ge 15 ]]; then
 fi
 printf '%s\n' "$HUNG_JSON" | jq -e '[.findings[] | select(.target == "hung-01" and .code == "HOST_SSH_UNREACHABLE")] | length == 1' >/dev/null
 
-echo "[6/10] Testing patrol-all.sh keeps host results when the K8s API is unreachable..."
+echo "[6/11] Testing patrol-all.sh keeps host results when the K8s API is unreachable..."
 if [[ -x "${REPO_ROOT}/bin/k8s-diag" ]] || command -v go >/dev/null 2>&1; then
   ALL_JSON="$(bash "${REPO_ROOT}/patrol-all.sh" --local-host --kubeconfig "${STUB_DIR}/missing-kubeconfig" --format json)"
   printf '%s\n' "$ALL_JSON" | jq -e '
@@ -87,7 +87,7 @@ else
   echo "SKIP: neither bin/k8s-diag nor go is available"
 fi
 
-echo "[7/10] Testing that mount points containing spaces are reported intact..."
+echo "[7/11] Testing that mount points containing spaces are reported intact..."
 DF_STUB_DIR="${STUB_DIR}/df-stub"
 mkdir -p "$DF_STUB_DIR"
 cat > "${DF_STUB_DIR}/df" <<'STUB'
@@ -99,7 +99,7 @@ chmod +x "${DF_STUB_DIR}/df"
 SPACE_JSON="$(PATH="${DF_STUB_DIR}:${PATH}" bash "${REPO_ROOT}/host-patrol/patrol.sh" --local --format json)"
 printf '%s\n' "$SPACE_JSON" | jq -e '[.findings[] | select(.code == "HOST_DISK_HIGH" and (.message | contains("on /mnt/my disk >=")))] | length == 1' >/dev/null
 
-echo "[8/10] Testing that a CRLF host inventory does not leak carriage returns into ssh args..."
+echo "[8/11] Testing that a CRLF host inventory does not leak carriage returns into ssh args..."
 REC_DIR="${STUB_DIR}/rec-stub"
 mkdir -p "$REC_DIR"
 printf '#!/usr/bin/env bash\nprintf "%%s\n" "$@" > "%s/args"\nexit 255\n' "$REC_DIR" > "${REC_DIR}/ssh"
@@ -111,7 +111,7 @@ if ! grep -qx '2222' "${REC_DIR}/args" || ! grep -qx 'root@127.0.0.1' "${REC_DIR
   exit 1
 fi
 
-echo "[9/10] Testing that the thresholds file is parsed as data, never executed..."
+echo "[9/11] Testing that the thresholds file is parsed as data, never executed..."
 THR_DIR="${STUB_DIR}/thr"
 mkdir -p "$THR_DIR"
 cat > "${THR_DIR}/thr.conf" <<STUB
@@ -133,7 +133,7 @@ if [[ "$(grep -c 'ignoring invalid threshold line' "${THR_DIR}/stderr")" -ne 3 ]
 fi
 printf '%s\n' "$THR_JSON" | jq -e '[.findings[] | select(.code == "HOST_MEM_HIGH" and .severity == "CRIT")] | length >= 1' >/dev/null
 
-echo "[10/10] Testing patrol-all.sh --fail-on exit codes and filled runbook commands..."
+echo "[10/11] Testing patrol-all.sh --fail-on exit codes and filled runbook commands..."
 if [[ -x "${REPO_ROOT}/bin/k8s-diag" ]] || command -v go >/dev/null 2>&1; then
   set +e
   bash "${REPO_ROOT}/patrol-all.sh" --mock --format json > "${STUB_DIR}/all.json"; rc_default=$?
@@ -152,6 +152,36 @@ if [[ -x "${REPO_ROOT}/bin/k8s-diag" ]] || command -v go >/dev/null 2>&1; then
   ' "${STUB_DIR}/all.json" >/dev/null
 else
   echo "SKIP: neither bin/k8s-diag nor go is available"
+fi
+
+echo "[11/11] Validating every JSON output against schema/report.schema.json..."
+SCHEMA="${REPO_ROOT}/schema/report.schema.json"
+SCHEMA_DIR="${STUB_DIR}/schema-out"
+mkdir -p "$SCHEMA_DIR"
+printf '%s\n' "$MOCK_JSON" > "${SCHEMA_DIR}/host-mock.json"
+printf '%s\n' "$LOCAL_JSON" > "${SCHEMA_DIR}/host-local.json"
+printf '%s\n' "$HUNG_JSON" > "${SCHEMA_DIR}/host-unreachable.json"
+if [[ -f "${STUB_DIR}/all.json" ]]; then
+  cp "${STUB_DIR}/all.json" "${SCHEMA_DIR}/patrol-all-mock.json"
+  printf '%s\n' "$ALL_JSON" > "${SCHEMA_DIR}/patrol-all-api-down.json"
+  "${REPO_ROOT}/bin/k8s-diag" scan --mock -o json > "${SCHEMA_DIR}/k8s-diag-mock.json"
+  # A WARN/CRIT runbook_id missing from runbook/index.json would silently lose its commands.
+  jq -e '[.findings[] | select(.severity != "OK" and .runbook_id != "" and .runbook_title == null)] | length == 0' \
+    "${SCHEMA_DIR}/patrol-all-mock.json" >/dev/null
+fi
+if command -v check-jsonschema >/dev/null 2>&1; then
+  check-jsonschema --schemafile "$SCHEMA" "${SCHEMA_DIR}"/*.json
+  # The validator must actually reject drift, e.g. a severity outside the enum.
+  jq '.findings[0].severity = "INFO"' "${SCHEMA_DIR}/host-mock.json" > "${STUB_DIR}/drift.json"
+  if check-jsonschema --schemafile "$SCHEMA" "${STUB_DIR}/drift.json" >/dev/null 2>&1; then
+    echo "FAIL: schema accepted an invalid severity" >&2
+    exit 1
+  fi
+elif [[ "${CI:-}" == "true" ]]; then
+  echo "FAIL: check-jsonschema is required in CI" >&2
+  exit 1
+else
+  echo "SKIP: check-jsonschema not installed (pipx install check-jsonschema)"
 fi
 
 echo "ALL HOST-PATROL SHELL TESTS PASSED"

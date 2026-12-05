@@ -22,6 +22,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: k8s-diag/go.mod
+          cache-dependency-path: k8s-diag/go.sum
+      - name: Install JSON Schema validator
+        run: pipx install check-jsonschema
       - name: bash -n syntax check
         run: find . -name '*.sh' -print0 | xargs -0 -n1 bash -n
       - run: make test-shell

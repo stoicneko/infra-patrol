@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/stoicneko/infra-patrol/schema/report.schema.json",
+  "title": "infra-patrol report",
+  "description": "Single source of truth for the JSON emitted by host-patrol (jq), k8s-diag (Go structs) and patrol-all (merged, with runbook fields). Checked by host-patrol/tests/test_host_patrol.sh.",
+  "type": "object",
+  "required": ["source", "generated_at", "summary", "findings"],
+  "additionalProperties": false,
+  "properties": {
+    "source": { "enum": ["host-patrol", "k8s-diag", "infra-patrol"] },
+    "generated_at": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z$"
+    },
+    "summary": { "$ref": "#/$defs/summary" },
+    "sources": {
+      "description": "patrol-all only: per-tool summaries before merging.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["source", "summary"],
+        "additionalProperties": false,
+        "properties": {
+          "source": { "enum": ["host-patrol", "k8s-diag"] },
+          "summary": { "$ref": "#/$defs/summary" }
+        }
+      }
+    },
+    "findings": { "type": "array", "items": { "$ref": "#/$defs/finding" } }
+  },
+  "$defs": {
+    "summary": {
+      "type": "object",
+      "required": ["ok", "warn", "crit"],
+      "additionalProperties": false,
+      "properties": {
+        "ok": { "type": "integer", "minimum": 0 },
+        "warn": { "type": "integer", "minimum": 0 },
+        "crit": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "finding": {
+      "type": "object",
+      "required": ["layer", "target", "category", "severity", "code", "message", "runbook_id"],
+      "additionalProperties": false,
+      "properties": {
+        "layer": { "enum": ["host", "k8s"] },
+        "target": { "type": "string", "minLength": 1 },
+        "category": {
+          "enum": [
+            "cpu_load", "memory", "disk", "inode", "zombie", "tcp_state", "port",
+            "node", "pod", "workload_resources", "event", "api"
+          ]
+        },
+        "severity": { "enum": ["OK", "WARN", "CRIT"] },
+        "code": { "type": "string", "pattern": "^(HOST|K8S)_[A-Z_]+$" },
+        "message": { "type": "string" },
+        "runbook_id": { "type": "string", "pattern": "^(RB-[A-Z0-9-]+)?$" },
+        "runbook_title": { "type": "string", "description": "patrol-all only" },
+        "runbook_commands": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "patrol-all only; placeholders already filled from target"
+        }
+      }
+    }
+  }
+}

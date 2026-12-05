@@ -27,7 +27,7 @@ flowchart LR
 
 ## 统一报告 Schema
 
-`host-patrol/patrol.sh --format json` 与 `k8s-diag scan -o json` 共用同一结构：
+`host-patrol/patrol.sh --format json` 与 `k8s-diag scan -o json` 共用同一结构，以 [schema/report.schema.json](schema/report.schema.json) 为唯一事实来源：shell 测试会用它校验 host-patrol、k8s-diag 与 patrol-all 的全部 JSON 输出（含 SSH 不可达、K8s API 不可达这类合成结果），并确认每个 WARN/CRIT 的 `runbook_id` 都能在 `runbook/index.json` 中找到。字段改动必须先改 schema。
 
 ```json
 {
