@@ -131,6 +131,21 @@ func inspectContainerStatus(target string, cs corev1.ContainerStatus) []model.Fi
 			RunbookID: "RB-K8S-POD-OOM",
 		})
 		flaggedRestartCause = true
+	} else if cs.State.Terminated != nil && cs.State.Terminated.ExitCode != 0 {
+		code := "K8S_POD_FAILED"
+		if cs.RestartCount > 0 {
+			code = "K8S_POD_CRASHLOOP"
+		}
+		findings = append(findings, model.Finding{
+			Layer:     "k8s",
+			Target:    target,
+			Category:  "pod",
+			Severity:  model.SeverityCrit,
+			Code:      code,
+			Message:   fmt.Sprintf("container %s terminated with %s (exit=%d, restarts=%d)", cs.Name, cs.State.Terminated.Reason, cs.State.Terminated.ExitCode, cs.RestartCount),
+			RunbookID: "RB-K8S-POD-CRASHLOOP",
+		})
+		flaggedRestartCause = true
 	}
 
 	if !flaggedRestartCause && cs.RestartCount >= highRestartThreshold {

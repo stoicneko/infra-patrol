@@ -46,7 +46,7 @@ spec:
   containers:
     - name: mem-hog
       image: python:3.12-alpine
-      command: ["python3", "-c", "x = bytearray(128 * 1024 * 1024); import time; time.sleep(60)"]
+      command: ["python3", "-c", "x = bytearray(b'a') * (128 * 1024 * 1024); import time; time.sleep(60)"]
       resources:
         requests:
           cpu: "10m"

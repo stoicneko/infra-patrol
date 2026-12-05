@@ -348,7 +348,6 @@ else
     fi
 
     local ssh_opts=(
-      -n
       -o BatchMode=yes
       -o ConnectTimeout=5
       -o StrictHostKeyChecking=accept-new
