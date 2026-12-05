@@ -1,0 +1,28 @@
+services:
+  node-01:
+    image: linuxserver/openssh-server:latest
+    container_name: patrol-ssh-node-01
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=UTC
+      - USER_NAME=ops
+      - USER_PASSWORD=patrolpass
+      - PASSWORD_ACCESS=true
+    ports:
+      - "2221:2222"
+    restart: unless-stopped
+
+  node-02:
+    image: linuxserver/openssh-server:latest
+    container_name: patrol-ssh-node-02
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=UTC
+      - USER_NAME=ops
+      - USER_PASSWORD=patrolpass
+      - PASSWORD_ACCESS=true
+    ports:
+      - "2222:2222"
+    restart: unless-stopped

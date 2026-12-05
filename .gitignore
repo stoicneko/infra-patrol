@@ -1,0 +1,6 @@
+bin/
+reports/
+k8s-diag/k8s-diag
+*.exe
+*.tmp
+.DS_Store
