@@ -6,7 +6,7 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 HOSTS_FILE="${REPO_ROOT}/configs/hosts.example.conf"
 THRESHOLDS_FILE="${REPO_ROOT}/configs/thresholds.example.conf"
-CONCURRENCY=5
+CONCURRENCY=20
 FORMAT="table"
 MODE="ssh"
 SSH_CMD_TIMEOUT="${SSH_CMD_TIMEOUT:-60}"
@@ -31,7 +31,7 @@ usage() {
 Usage: patrol.sh [OPTIONS]
   --hosts <file>        Host inventory file (default: configs/hosts.example.conf)
   --thresholds <file>   Thresholds config file (default: configs/thresholds.example.conf)
-  --concurrency <N>     Max parallel SSH jobs (default: 5)
+  --concurrency <N>     Max parallel SSH jobs (default: 20)
   --format table|json   Output format (default: table)
   --local               Run collector locally instead of SSH
   --mock                Generate deterministic mock findings for 3 hosts
@@ -50,7 +50,7 @@ while [[ $# -gt 0 ]]; do
       shift 2
       ;;
     --concurrency)
-      CONCURRENCY="${2:-5}"
+      CONCURRENCY="${2:-20}"
       shift 2
       ;;
     --format)
