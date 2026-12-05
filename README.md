@@ -91,6 +91,19 @@ bash host-patrol/patrol.sh --hosts configs/hosts.conf --thresholds configs/thres
 
 # 4. 联合巡检并生成报告
 ./patrol-all.sh --hosts configs/hosts.conf --thresholds configs/thresholds.conf --out reports/daily-patrol.md
+
+# 5. 用于 cron 告警或 CI 门禁：存在 CRIT 时退出码为 2（报告照常输出）
+./patrol-all.sh --hosts configs/hosts.conf --fail-on crit --out reports/daily-patrol.md || echo "patrol found CRIT"
+```
+
+- **阈值文件只当数据解析**：只接受已知的 `KEY=数字` 行（`LOAD_PER_CORE_*` 可为小数），其他内容一律忽略并在 stderr 警告，不会被 `source` 执行。
+- **Runbook 命令自动填参**：K8s 结果的 `<namespace>`、`<pod-name>`、`<node-name>` 占位符会按 finding 的 target 填成实际名称，报告里的命令可直接复制执行。
+- **退出码**：`0` 正常；`1` 参数或运行错误；`2` 存在不低于 `--fail-on` 级别的结果。
+- **最小权限**：[deploy/rbac.yaml](deploy/rbac.yaml) 为 k8s-diag 提供只读 ServiceAccount，权限恰好覆盖它发出的 6 次 LIST（nodes / pods / events / deployments / statefulsets / daemonsets），不含 secrets 与任何写权限：
+
+```bash
+kubectl apply -f deploy/rbac.yaml
+kubectl auth can-i --list --as=system:serviceaccount:infra-patrol:k8s-diag
 ```
 
 ---

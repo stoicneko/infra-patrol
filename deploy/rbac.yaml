@@ -1,0 +1,40 @@
+# Read-only identity for k8s-diag: exactly the six LIST calls it makes, nothing else.
+# No secrets, no configmaps, no write verbs.
+#
+#   kubectl apply -f deploy/rbac.yaml
+#   kubectl auth can-i --list --as=system:serviceaccount:infra-patrol:k8s-diag
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: infra-patrol
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: k8s-diag
+  namespace: infra-patrol
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: infra-patrol-k8s-diag
+rules:
+  - apiGroups: [""]
+    resources: ["nodes", "pods", "events"]
+    verbs: ["list"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "statefulsets", "daemonsets"]
+    verbs: ["list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: infra-patrol-k8s-diag
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: infra-patrol-k8s-diag
+subjects:
+  - kind: ServiceAccount
+    name: k8s-diag
+    namespace: infra-patrol

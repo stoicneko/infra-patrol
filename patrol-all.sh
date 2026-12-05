@@ -11,6 +11,7 @@ HOSTS_FILE=""
 THRESHOLDS_FILE=""
 NAMESPACE=""
 KUBECONFIG_PATH=""
+FAIL_ON=""
 
 usage() {
   cat <<'EOF'
@@ -23,6 +24,7 @@ Usage: patrol-all.sh [OPTIONS]
   --kubeconfig <file>       Kubeconfig path for k8s-diag
   --format markdown|json    Output format (default: markdown)
   --out <file>              Write report to file in addition to stdout
+  --fail-on warn|crit       Exit 2 (after writing the report) if any finding is at or above this level
   -h, --help                Show this help
 EOF
 }
@@ -61,6 +63,10 @@ while [[ $# -gt 0 ]]; do
       OUT_FILE="${2:-}"
       shift 2
       ;;
+    --fail-on)
+      FAIL_ON="${2:-}"
+      shift 2
+      ;;
     -h|--help)
       usage
       exit 0
@@ -75,6 +81,11 @@ done
 
 if [[ "$FORMAT" != "markdown" && "$FORMAT" != "json" ]]; then
   echo "Invalid --format: $FORMAT (expected markdown or json)" >&2
+  exit 1
+fi
+
+if [[ -n "$FAIL_ON" && "$FAIL_ON" != "warn" && "$FAIL_ON" != "crit" ]]; then
+  echo "Invalid --fail-on: $FAIL_ON (expected warn or crit)" >&2
   exit 1
 fi
 
@@ -142,6 +153,16 @@ MERGED_JSON="$(
     --argjson host "$HOST_JSON" \
     --argjson k8s "$K8S_JSON" \
     --arg ts "$GENERATED_AT" '
+    # Fill runbook placeholders from a k8s target: "node", "ns/pod" or "ns/Kind/name".
+    # K8s object names are DNS-1123 labels, so they are safe to paste into a shell command.
+    def fill($f):
+      ($f.target | split("/")) as $p |
+      (if $f.layer != "k8s" then {}
+       elif ($p | length) == 1 then {"<node-name>": $p[0]}
+       elif ($p | length) == 2 then {"<namespace>": $p[0], "<pod-name>": $p[1]}
+       else {"<namespace>": $p[0]} + (if $p[1] == "Pod" then {"<pod-name>": $p[2]} else {} end)
+       end) as $vals |
+      reduce ($vals | to_entries[]) as $e (.; gsub($e.key; $e.value));
     ($rb[0]) as $index |
     (($host.findings // []) + ($k8s.findings // [])) |
     map(
@@ -149,7 +170,7 @@ MERGED_JSON="$(
       if ($f.severity == "WARN" or $f.severity == "CRIT") and ($f.runbook_id != "") and ($index[$f.runbook_id] != null) then
         $f + {
           runbook_title: $index[$f.runbook_id].title,
-          runbook_commands: ($index[$f.runbook_id].commands // [])
+          runbook_commands: (($index[$f.runbook_id].commands // []) | map(fill($f)))
         }
       else
         $f + {
@@ -207,3 +228,9 @@ if [[ -n "$OUT_FILE" ]]; then
 fi
 
 printf '%s\n' "$RENDERED_OUT"
+
+# Exit 2 = findings at/above --fail-on (exit 1 stays reserved for usage/runtime errors).
+if [[ -n "$FAIL_ON" ]] && printf '%s\n' "$MERGED_JSON" |
+  jq -e --arg lvl "$FAIL_ON" '.summary.crit > 0 or ($lvl == "warn" and .summary.warn > 0)' >/dev/null; then
+  exit 2
+fi

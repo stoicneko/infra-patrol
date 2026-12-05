@@ -92,9 +92,33 @@ if ! command -v jq >/dev/null 2>&1; then
   exit 1
 fi
 
+# Parse KEY=number lines only: the thresholds file is data and is never executed.
+# LOAD_PER_CORE_* may be decimal (compared in awk); the rest are compared as integers.
+load_thresholds() {
+  local line key value pattern
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line%%#*}"
+    line="${line//[[:space:]]/}"
+    [[ -z "$line" ]] && continue
+    key="${line%%=*}"
+    value="${line#*=}"
+    case "$key" in
+      LOAD_PER_CORE_WARN|LOAD_PER_CORE_CRIT) pattern='^[0-9]+(\.[0-9]+)?$' ;;
+      MEM_WARN_PCT|MEM_CRIT_PCT|DISK_WARN_PCT|DISK_CRIT_PCT|INODE_WARN_PCT|INODE_CRIT_PCT|\
+      ZOMBIE_WARN_COUNT|ZOMBIE_CRIT_COUNT|TIME_WAIT_WARN|TIME_WAIT_CRIT|CLOSE_WAIT_WARN|CLOSE_WAIT_CRIT)
+        pattern='^[0-9]+$' ;;
+      *) pattern='' ;;
+    esac
+    if [[ "$line" == *=* && -n "$pattern" && "$value" =~ $pattern ]]; then
+      printf -v "$key" '%s' "$value"
+    else
+      echo "WARN: ignoring invalid threshold line in $1: ${line}" >&2
+    fi
+  done < <(tr -d '\r' < "$1")
+}
+
 if [[ -f "$THRESHOLDS_FILE" ]]; then
-  # shellcheck disable=SC1090
-  source "$THRESHOLDS_FILE"
+  load_thresholds "$THRESHOLDS_FILE"
 fi
 
 emit_finding() {
