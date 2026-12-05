@@ -1,5 +1,7 @@
 # Infra-Patrol
 
+[![CI](https://github.com/stoicneko/infra-patrol/actions/workflows/ci.yml/badge.svg)](https://github.com/stoicneko/infra-patrol/actions/workflows/ci.yml)
+
 面向生产主机与 Kubernetes 集群的一体化巡检与诊断工具集：通过**无 Agent SSH 批量巡检（Bash）**与**集群状态诊断 CLI（Go + client-go）**输出统一 JSON Schema 报告，并自动关联可执行的排障 Runbook 命令。
 
 ---
@@ -90,6 +92,34 @@ bash host-patrol/patrol.sh --hosts configs/hosts.conf --thresholds configs/thres
 # 4. 联合巡检并生成报告
 ./patrol-all.sh --hosts configs/hosts.conf --thresholds configs/thresholds.conf --out reports/daily-patrol.md
 ```
+
+---
+
+## 真机实测结果（脱敏）
+
+2 台 Docker SSH 容器 + 双节点 kind 集群，注入 [`k8s-diag/testdata/fault-injection.yaml`](k8s-diag/testdata/fault-injection.yaml) 后执行 `patrol-all.sh`，合并输出 20 条结果（`OK=3 | WARN=14 | CRIT=3`）。节选：
+
+| Severity | Layer | Target | Code | Runbook | Message |
+| --- | --- | --- | --- | --- | --- |
+| OK | host | `ssh-node-01` | `HOST_OK` | - | all host checks healthy (load1m=0.56, mem=28%, disk=1%, inode=1%) |
+| CRIT | host | `ssh-node-02` | `HOST_PORT_DOWN` | `RB-HOST-PORT` | required port(s) down: 8080 |
+| CRIT | k8s | `patrol-demo/crashloop-pod` | `K8S_POD_CRASHLOOP` | `RB-K8S-POD-CRASHLOOP` | container crasher terminated with Error (exit=1, restarts=4) |
+| CRIT | k8s | `patrol-demo/oom-pod` | `K8S_POD_OOMKILLED` | `RB-K8S-POD-OOM` | container mem-hog terminated with OOMKilled (restarts=1) |
+| WARN | k8s | `patrol-demo/pending-pod` | `K8S_POD_PENDING` | `RB-K8S-POD-PENDING` | pod Pending (Unschedulable: 0/2 nodes are available: 1 Insufficient cpu, 1 Insufficient memory, ...) |
+| WARN | k8s | `patrol-demo/Deployment/unbounded-app` | `K8S_WORKLOAD_NO_RESOURCES` | `RB-K8S-RESOURCES` | container app missing requests.cpu, requests.memory, limits.cpu, limits.memory |
+
+每条非 OK 结果按 `runbook_id` 自动附带排障命令，例如：
+
+````markdown
+### [CRIT] `patrol-demo/oom-pod` — `K8S_POD_OOMKILLED` (RB-K8S-POD-OOM)
+**Kubernetes Container OOMKilled (Exit Code 137)**
+
+```bash
+kubectl describe pod <pod-name> -n <namespace> | grep -A8 -i 'Last State'
+kubectl logs <pod-name> -n <namespace> --previous --tail=100
+kubectl top pod <pod-name> -n <namespace> --containers
+```
+````
 
 ---
 

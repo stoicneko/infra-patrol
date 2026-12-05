@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: k8s-diag/go.mod
+          cache-dependency-path: k8s-diag/go.sum
+      - run: cd k8s-diag && go vet ./...
+      - run: make test-go
+      - run: make build
+
+  shell:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: bash -n syntax check
+        run: find . -name '*.sh' -print0 | xargs -0 -n1 bash -n
+      - run: make test-shell
