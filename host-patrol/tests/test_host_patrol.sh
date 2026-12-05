@@ -4,7 +4,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 
-echo "[1/6] Checking bash -n syntax on all shell scripts..."
+echo "[1/8] Checking bash -n syntax on all shell scripts..."
 SHELL_SCRIPTS=(
   "${REPO_ROOT}/patrol-all.sh"
   "${REPO_ROOT}/host-patrol/patrol.sh"
@@ -15,7 +15,7 @@ for script in "${SHELL_SCRIPTS[@]}"; do
   bash -n "$script"
 done
 
-echo "[2/6] Verifying zero CRLF bytes in all .sh files..."
+echo "[2/8] Verifying zero CRLF bytes in all .sh files..."
 for script in "${SHELL_SCRIPTS[@]}"; do
   if grep -q $'\r' "$script"; then
     echo "FAIL: CRLF detected in $script" >&2
@@ -23,7 +23,7 @@ for script in "${SHELL_SCRIPTS[@]}"; do
   fi
 done
 
-echo "[3/6] Testing host-patrol/patrol.sh --mock --format json..."
+echo "[3/8] Testing host-patrol/patrol.sh --mock --format json..."
 MOCK_JSON="$(bash "${REPO_ROOT}/host-patrol/patrol.sh" --mock --format json)"
 printf '%s\n' "$MOCK_JSON" | jq -e '
   .source == "host-patrol" and
@@ -49,7 +49,7 @@ for code in "${REQUIRED_CODES[@]}"; do
   fi
 done
 
-echo "[4/6] Testing host-patrol/patrol.sh --local --format json..."
+echo "[4/8] Testing host-patrol/patrol.sh --local --format json..."
 LOCAL_JSON="$(bash "${REPO_ROOT}/host-patrol/patrol.sh" --local --format json)"
 printf '%s\n' "$LOCAL_JSON" | jq -e '
   .source == "host-patrol" and
@@ -61,7 +61,7 @@ printf '%s\n' "$LOCAL_JSON" | jq -e '
   (.summary.crit == ([.findings[] | select(.severity == "CRIT")] | length))
 ' >/dev/null
 
-echo "[5/6] Testing that a hung SSH session is bounded by SSH_CMD_TIMEOUT..."
+echo "[5/8] Testing that a hung SSH session is bounded by SSH_CMD_TIMEOUT..."
 STUB_DIR="$(mktemp -d)"
 trap 'rm -rf "$STUB_DIR"' EXIT
 printf '#!/usr/bin/env bash\nsleep 30\n' > "${STUB_DIR}/ssh"
@@ -76,7 +76,7 @@ if [[ "$elapsed" -ge 15 ]]; then
 fi
 printf '%s\n' "$HUNG_JSON" | jq -e '[.findings[] | select(.target == "hung-01" and .code == "HOST_SSH_UNREACHABLE")] | length == 1' >/dev/null
 
-echo "[6/6] Testing patrol-all.sh keeps host results when the K8s API is unreachable..."
+echo "[6/8] Testing patrol-all.sh keeps host results when the K8s API is unreachable..."
 if [[ -x "${REPO_ROOT}/bin/k8s-diag" ]] || command -v go >/dev/null 2>&1; then
   ALL_JSON="$(bash "${REPO_ROOT}/patrol-all.sh" --local-host --kubeconfig "${STUB_DIR}/missing-kubeconfig" --format json)"
   printf '%s\n' "$ALL_JSON" | jq -e '
@@ -85,6 +85,30 @@ if [[ -x "${REPO_ROOT}/bin/k8s-diag" ]] || command -v go >/dev/null 2>&1; then
   ' >/dev/null
 else
   echo "SKIP: neither bin/k8s-diag nor go is available"
+fi
+
+echo "[7/8] Testing that mount points containing spaces are reported intact..."
+DF_STUB_DIR="${STUB_DIR}/df-stub"
+mkdir -p "$DF_STUB_DIR"
+cat > "${DF_STUB_DIR}/df" <<'STUB'
+#!/usr/bin/env bash
+echo "Filesystem 1024-blocks Used Available Capacity Mounted on"
+echo "/dev/sdb1 1000 950 50 95% /mnt/my disk"
+STUB
+chmod +x "${DF_STUB_DIR}/df"
+SPACE_JSON="$(PATH="${DF_STUB_DIR}:${PATH}" bash "${REPO_ROOT}/host-patrol/patrol.sh" --local --format json)"
+printf '%s\n' "$SPACE_JSON" | jq -e '[.findings[] | select(.code == "HOST_DISK_HIGH" and (.message | contains("on /mnt/my disk >=")))] | length == 1' >/dev/null
+
+echo "[8/8] Testing that a CRLF host inventory does not leak carriage returns into ssh args..."
+REC_DIR="${STUB_DIR}/rec-stub"
+mkdir -p "$REC_DIR"
+printf '#!/usr/bin/env bash\nprintf "%%s\n" "$@" > "%s/args"\nexit 255\n' "$REC_DIR" > "${REC_DIR}/ssh"
+chmod +x "${REC_DIR}/ssh"
+printf 'crlf-01 127.0.0.1 2222\r\n' > "${REC_DIR}/hosts.conf"
+PATH="${REC_DIR}:${PATH}" bash "${REPO_ROOT}/host-patrol/patrol.sh" --hosts "${REC_DIR}/hosts.conf" --format json >/dev/null
+if ! grep -qx '2222' "${REC_DIR}/args" || ! grep -qx 'root@127.0.0.1' "${REC_DIR}/args"; then
+  echo "FAIL: ssh received malformed args from CRLF inventory: $(tr '\r' '^' < "${REC_DIR}/args" | tr '\n' ' ')" >&2
+  exit 1
 fi
 
 echo "ALL HOST-PATROL SHELL TESTS PASSED"

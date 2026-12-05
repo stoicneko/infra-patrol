@@ -388,7 +388,7 @@ else
     done
 
     run_host_ssh "$name" "$host" "$port" "$user" "$key_path" "$ports_csv" "${TMP_DIR}/${padded}_${name}.ndjson" &
-  done < "$HOSTS_FILE"
+  done < <(tr -d '\r' < "$HOSTS_FILE")  # tolerate inventories saved with CRLF line endings
 
   wait
 fi

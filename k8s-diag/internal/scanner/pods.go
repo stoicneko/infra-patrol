@@ -3,6 +3,7 @@ package scanner
 import (
 	"context"
 	"fmt"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -12,6 +13,9 @@ import (
 )
 
 const highRestartThreshold int32 = 5
+
+// notReadyGrace leaves room for slow-starting apps before a Running but not-ready container is reported.
+const notReadyGrace = 5 * time.Minute
 
 // ScanAbnormalPods detects Pending, CrashLoopBackOff, ImagePullBackOff, OOMKilled, Failed, and high-restart pods.
 func ScanAbnormalPods(ctx context.Context, client kubernetes.Interface, namespace string) ([]model.Finding, error) {
@@ -47,6 +51,13 @@ func ScanAbnormalPods(ctx context.Context, client kubernetes.Interface, namespac
 			cf := inspectContainerStatus(target, cs)
 			if len(cf) > 0 {
 				findings = append(findings, cf...)
+				podAbnormal = true
+			}
+		}
+
+		for _, cs := range pod.Status.ContainerStatuses {
+			if f, ok := notReadyFinding(target, cs); ok {
+				findings = append(findings, f)
 				podAbnormal = true
 			}
 		}
@@ -161,6 +172,24 @@ func inspectContainerStatus(target string, cs corev1.ContainerStatus) []model.Fi
 	}
 
 	return findings
+}
+
+// notReadyFinding flags a container that has been Running past the grace period without
+// passing its readiness probe, so it silently receives no Service traffic.
+func notReadyFinding(target string, cs corev1.ContainerStatus) (model.Finding, bool) {
+	running := cs.State.Running
+	if cs.Ready || running == nil || time.Since(running.StartedAt.Time) < notReadyGrace {
+		return model.Finding{}, false
+	}
+	return model.Finding{
+		Layer:     "k8s",
+		Target:    target,
+		Category:  "pod",
+		Severity:  model.SeverityWarn,
+		Code:      "K8S_POD_NOT_READY",
+		Message:   fmt.Sprintf("container %s Running for %s but not Ready (readiness probe failing?)", cs.Name, time.Since(running.StartedAt.Time).Round(time.Minute)),
+		RunbookID: "RB-K8S-POD-NOTREADY",
+	}, true
 }
 
 func isOOMKilled(term *corev1.ContainerStateTerminated) bool {

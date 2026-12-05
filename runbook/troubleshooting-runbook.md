@@ -94,6 +94,15 @@ kubectl logs <pod-name> -n <namespace> --previous --tail=100
 kubectl get events -n <namespace> --field-selector involvedObject.name=<pod-name>
 ```
 
+### `RB-K8S-POD-NOTREADY`：容器 Running 但长期未 Ready
+```bash
+# 查看 Readiness 探针配置与探测失败事件
+kubectl describe pod <pod-name> -n <namespace> | grep -A10 -iE 'Readiness|Events'
+# 未 Ready 的 Pod 不会出现在 Service Endpoints 中，流量不会打到它
+kubectl get endpoints -n <namespace>
+kubectl logs <pod-name> -n <namespace> --tail=100
+```
+
 ### `RB-K8S-POD-OOM`：容器 OOMKilled（Exit Code 137）
 容器内存超出 `resources.limits.memory` 被内核 cgroup OOM Killer 终止。
 ```bash

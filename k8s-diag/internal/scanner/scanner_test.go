@@ -273,3 +273,40 @@ func TestCheckContainerResourcesLimitsImplyRequests(t *testing.T) {
 		t.Fatalf("requests-only container should be flagged for limits only, got %+v", f)
 	}
 }
+
+// A container that stays Running but never passes its readiness probe receives no
+// traffic; it should be reported once it is past a startup grace period.
+func TestScanAbnormalPodsFlagsLongNotReadyContainers(t *testing.T) {
+	notReadyPod := func(name string, startedAgo time.Duration) *corev1.Pod {
+		return &corev1.Pod{
+			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default"},
+			Status: corev1.PodStatus{
+				Phase: corev1.PodRunning,
+				ContainerStatuses: []corev1.ContainerStatus{{
+					Name:  "app",
+					Ready: false,
+					State: corev1.ContainerState{Running: &corev1.ContainerStateRunning{
+						StartedAt: metav1.NewTime(time.Now().Add(-startedAgo)),
+					}},
+				}},
+			},
+		}
+	}
+	client := fake.NewSimpleClientset(
+		notReadyPod("stuck", 30*time.Minute),
+		notReadyPod("warming-up", 30*time.Second),
+	)
+
+	findings, err := ScanAbnormalPods(context.Background(), client, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !hasFinding(findings, "default/stuck", model.SeverityWarn, "K8S_POD_NOT_READY") {
+		t.Fatalf("expected K8S_POD_NOT_READY for default/stuck, got %+v", findings)
+	}
+	for _, f := range findings {
+		if f.Target == "default/warming-up" {
+			t.Fatalf("container within startup grace period should not be flagged, got %+v", f)
+		}
+	}
+}

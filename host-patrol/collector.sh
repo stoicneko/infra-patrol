@@ -47,6 +47,7 @@ read -r DISK_MAX_PCT DISK_MAX_MOUNT <<< "$(
       if (pct >= max_pct) {
         max_pct = pct
         max_mnt = $6
+        for (i = 7; i <= NF; i++) max_mnt = max_mnt " " $i
       }
     }
     END { printf "%d %s\n", max_pct, max_mnt }
@@ -61,6 +62,7 @@ read -r INODE_MAX_PCT INODE_MAX_MOUNT <<< "$(
       if (pct >= max_pct) {
         max_pct = pct
         max_mnt = $6
+        for (i = 7; i <= NF; i++) max_mnt = max_mnt " " $i
       }
     }
     END { printf "%d %s\n", max_pct, max_mnt }
