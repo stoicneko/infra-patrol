@@ -9,6 +9,7 @@ THRESHOLDS_FILE="${REPO_ROOT}/configs/thresholds.example.conf"
 CONCURRENCY=5
 FORMAT="table"
 MODE="ssh"
+SSH_CMD_TIMEOUT="${SSH_CMD_TIMEOUT:-60}"
 
 LOAD_PER_CORE_WARN=1.0
 LOAD_PER_CORE_CRIT=2.0
@@ -357,12 +358,18 @@ else
       ssh_opts+=(-i "$key_path")
     fi
 
+    # Bound the whole session: ConnectTimeout alone does not stop a remote command that hangs (e.g. df on a stale NFS mount).
+    local timeout_cmd=()
+    if command -v timeout >/dev/null 2>&1; then
+      timeout_cmd=(timeout "$SSH_CMD_TIMEOUT")
+    fi
+
     local kv_out=""
-    if kv_out="$(ssh "${ssh_opts[@]}" "${user}@${host}" "bash -s -- \"${ports_csv}\"" < "${SCRIPT_DIR}/collector.sh" 2>/dev/null)" && [[ -n "$kv_out" ]]; then
+    if kv_out="$(${timeout_cmd[@]+"${timeout_cmd[@]}"} ssh "${ssh_opts[@]}" "${user}@${host}" "bash -s -- \"${ports_csv}\"" < "${SCRIPT_DIR}/collector.sh" 2>/dev/null)" && [[ -n "$kv_out" ]]; then
       evaluate_metrics_kv "$name" "$kv_out" "$out_file"
     else
       emit_finding "$name" "port" "CRIT" "HOST_SSH_UNREACHABLE" \
-        "SSH connection failed to ${user}@${host}:${port}" "RB-HOST-PORT" > "$out_file"
+        "SSH connection failed or timed out (${SSH_CMD_TIMEOUT}s) for ${user}@${host}:${port}" "RB-HOST-PORT" > "$out_file"
     fi
   }
 

@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"path/filepath"
+	"time"
 
 	"github.com/spf13/cobra"
 	"k8s.io/client-go/kubernetes"
@@ -14,6 +14,8 @@ import (
 	"github.com/stoicneko/infra-patrol/k8s-diag/internal/output"
 	"github.com/stoicneko/infra-patrol/k8s-diag/internal/scanner"
 )
+
+const apiTimeout = 30 * time.Second
 
 func main() {
 	if err := newRootCmd().Execute(); err != nil {
@@ -104,27 +106,7 @@ func newScanCmd() *cobra.Command {
 }
 
 func buildClientset(kubeconfig string) (kubernetes.Interface, error) {
-	if kubeconfig == "" {
-		kubeconfig = os.Getenv("KUBECONFIG")
-	}
-	if kubeconfig == "" {
-		if home, err := os.UserHomeDir(); err == nil {
-			candidate := filepath.Join(home, ".kube", "config")
-			if _, statErr := os.Stat(candidate); statErr == nil {
-				kubeconfig = candidate
-			}
-		}
-	}
-
-	var (
-		cfg *rest.Config
-		err error
-	)
-	if kubeconfig != "" {
-		cfg, err = clientcmd.BuildConfigFromFlags("", kubeconfig)
-	} else {
-		cfg, err = rest.InClusterConfig()
-	}
+	cfg, err := loadRestConfig(kubeconfig)
 	if err != nil {
 		return nil, fmt.Errorf("load kubernetes config: %w", err)
 	}
@@ -134,4 +116,18 @@ func buildClientset(kubeconfig string) (kubernetes.Interface, error) {
 		return nil, fmt.Errorf("create kubernetes client: %w", err)
 	}
 	return cs, nil
+}
+
+// loadRestConfig resolves the config like kubectl: --kubeconfig, then the KUBECONFIG
+// path list, then ~/.kube/config, then in-cluster. Requests are bounded so an
+// unreachable API server cannot hang the patrol run.
+func loadRestConfig(kubeconfig string) (*rest.Config, error) {
+	rules := clientcmd.NewDefaultClientConfigLoadingRules()
+	rules.ExplicitPath = kubeconfig
+	cfg, err := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(rules, &clientcmd.ConfigOverrides{}).ClientConfig()
+	if err != nil {
+		return nil, err
+	}
+	cfg.Timeout = apiTimeout
+	return cfg, nil
 }

@@ -114,7 +114,7 @@ func NewMockClientset() kubernetes.Interface {
 		},
 	}
 
-	stsNoRequests := &appsv1.StatefulSet{
+	stsNoLimits := &appsv1.StatefulSet{
 		ObjectMeta: metav1.ObjectMeta{Name: "redis-cluster", Namespace: "patrol-demo"},
 		Spec: appsv1.StatefulSetSpec{
 			Template: corev1.PodTemplateSpec{
@@ -124,7 +124,7 @@ func NewMockClientset() kubernetes.Interface {
 							Name:  "redis",
 							Image: "redis:7.2",
 							Resources: corev1.ResourceRequirements{
-								Limits: corev1.ResourceList{
+								Requests: corev1.ResourceList{
 									corev1.ResourceCPU:    resource.MustParse("500m"),
 									corev1.ResourceMemory: resource.MustParse("512Mi"),
 								},
@@ -212,7 +212,7 @@ func NewMockClientset() kubernetes.Interface {
 		crashPod,
 		oomPod,
 		depNoLimits,
-		stsNoRequests,
+		stsNoLimits,
 		kubeSysDS,
 		evPending,
 		evCrash,

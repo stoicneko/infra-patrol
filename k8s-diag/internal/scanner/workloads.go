@@ -61,17 +61,20 @@ func checkContainerResources(kind, ns, name string, containers []corev1.Containe
 	target := fmt.Sprintf("%s/%s/%s", ns, kind, name)
 
 	for _, c := range containers {
+		_, hasCPULimit := c.Resources.Limits[corev1.ResourceCPU]
+		_, hasMemLimit := c.Resources.Limits[corev1.ResourceMemory]
 		missing := []string{}
-		if _, ok := c.Resources.Requests[corev1.ResourceCPU]; !ok {
+		// An omitted request defaults to the limit, so it only counts as missing when the limit is missing too.
+		if _, ok := c.Resources.Requests[corev1.ResourceCPU]; !ok && !hasCPULimit {
 			missing = append(missing, "requests.cpu")
 		}
-		if _, ok := c.Resources.Requests[corev1.ResourceMemory]; !ok {
+		if _, ok := c.Resources.Requests[corev1.ResourceMemory]; !ok && !hasMemLimit {
 			missing = append(missing, "requests.memory")
 		}
-		if _, ok := c.Resources.Limits[corev1.ResourceCPU]; !ok {
+		if !hasCPULimit {
 			missing = append(missing, "limits.cpu")
 		}
-		if _, ok := c.Resources.Limits[corev1.ResourceMemory]; !ok {
+		if !hasMemLimit {
 			missing = append(missing, "limits.memory")
 		}
 

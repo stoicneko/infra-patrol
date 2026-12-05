@@ -9,6 +9,7 @@ import (
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes/fake"
 
@@ -240,4 +241,35 @@ func hasFinding(findings []model.Finding, target string, sev model.Severity, cod
 		}
 	}
 	return false
+}
+
+// Kubernetes defaults an omitted request to the container's limit, so a container
+// with only limits set is fully bounded and must not be reported as missing requests.
+func TestCheckContainerResourcesLimitsImplyRequests(t *testing.T) {
+	limitsOnly := corev1.Container{
+		Name: "app",
+		Resources: corev1.ResourceRequirements{
+			Limits: corev1.ResourceList{
+				corev1.ResourceCPU:    resource.MustParse("500m"),
+				corev1.ResourceMemory: resource.MustParse("256Mi"),
+			},
+		},
+	}
+	if f := checkContainerResources("Deployment", "default", "limited", []corev1.Container{limitsOnly}); len(f) != 0 {
+		t.Fatalf("limits-only container should not be flagged, got %+v", f)
+	}
+
+	requestsOnly := corev1.Container{
+		Name: "app",
+		Resources: corev1.ResourceRequirements{
+			Requests: corev1.ResourceList{
+				corev1.ResourceCPU:    resource.MustParse("100m"),
+				corev1.ResourceMemory: resource.MustParse("64Mi"),
+			},
+		},
+	}
+	f := checkContainerResources("Deployment", "default", "unlimited", []corev1.Container{requestsOnly})
+	if len(f) != 1 || !strings.Contains(f[0].Message, "limits.cpu, limits.memory") || strings.Contains(f[0].Message, "requests.") {
+		t.Fatalf("requests-only container should be flagged for limits only, got %+v", f)
+	}
 }

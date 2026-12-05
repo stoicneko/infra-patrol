@@ -120,7 +120,18 @@ if [[ -n "$KUBECONFIG_PATH" ]]; then
   K8S_ARGS+=(--kubeconfig "$KUBECONFIG_PATH")
 fi
 
-K8S_JSON="$("$K8S_BIN" "${K8S_ARGS[@]}")"
+# A K8s API outage must not discard the host-layer results; report it as a finding instead.
+K8S_ERR_FILE="$(mktemp)"
+trap 'rm -f "$K8S_ERR_FILE"' EXIT
+if ! K8S_JSON="$("$K8S_BIN" "${K8S_ARGS[@]}" 2>"$K8S_ERR_FILE")"; then
+  K8S_ERR="$(head -n 1 "$K8S_ERR_FILE")"
+  K8S_JSON="$(jq -n --arg msg "k8s-diag failed: ${K8S_ERR:-unknown error}" '{
+    source: "k8s-diag",
+    summary: {ok: 0, warn: 0, crit: 1},
+    findings: [{layer: "k8s", target: "cluster", category: "api", severity: "CRIT",
+                code: "K8S_API_UNREACHABLE", message: $msg, runbook_id: ""}]
+  }')"
+fi
 
 GENERATED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 RUNBOOK_INDEX="${SCRIPT_DIR}/runbook/index.json"
@@ -175,7 +186,7 @@ else
       "| Severity | Layer | Target | Category | Code | Runbook | Message |\n" +
       "| --- | --- | --- | --- | --- | --- | --- |\n" +
       (
-        [.findings[] | "| \(.severity) | \(.layer) | `\(.target)` | \(.category) | `\(.code)` | \(if .runbook_id == "" then "-" else "`\(.runbook_id)`" end) | \(.message | gsub("\\|"; "\\\\|")) |"]
+        [.findings[] | "| \(.severity) | \(.layer) | `\(.target)` | \(.category) | `\(.code)` | \(if .runbook_id == "" then "-" else "`\(.runbook_id)`" end) | \(.message | gsub("[\\r\\n]+"; " ") | gsub("\\|"; "\\|")) |"]
         | join("\n")
       ) +
       "\n\n## Actionable Runbook Commands\n" +
