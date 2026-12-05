@@ -54,3 +54,16 @@ func Run(ctx context.Context, client kubernetes.Interface, opts Options) (model.
 
 	return model.NewReport("k8s-diag", findings), nil
 }
+
+// newFinding builds a k8s-layer finding; every scanner reports through it.
+func newFinding(target, category string, severity model.Severity, code, runbookID, message string) model.Finding {
+	return model.Finding{
+		Layer:     "k8s",
+		Target:    target,
+		Category:  category,
+		Severity:  severity,
+		Code:      code,
+		Message:   message,
+		RunbookID: runbookID,
+	}
+}

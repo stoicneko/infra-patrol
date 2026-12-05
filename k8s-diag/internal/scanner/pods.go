@@ -31,15 +31,8 @@ func ScanAbnormalPods(ctx context.Context, client kubernetes.Interface, namespac
 
 		if pod.Status.Phase == corev1.PodPending {
 			detail := pendingReason(pod)
-			findings = append(findings, model.Finding{
-				Layer:     "k8s",
-				Target:    target,
-				Category:  "pod",
-				Severity:  model.SeverityWarn,
-				Code:      "K8S_POD_PENDING",
-				Message:   detail,
-				RunbookID: "RB-K8S-POD-PENDING",
-			})
+			findings = append(findings, newFinding(target, "pod", model.SeverityWarn, "K8S_POD_PENDING", "RB-K8S-POD-PENDING",
+				detail))
 			podAbnormal = true
 		}
 
@@ -67,15 +60,8 @@ func ScanAbnormalPods(ctx context.Context, client kubernetes.Interface, namespac
 			if msg == "" {
 				msg = fmt.Sprintf("pod in Failed phase (reason=%s)", pod.Status.Reason)
 			}
-			findings = append(findings, model.Finding{
-				Layer:     "k8s",
-				Target:    target,
-				Category:  "pod",
-				Severity:  model.SeverityCrit,
-				Code:      "K8S_POD_FAILED",
-				Message:   msg,
-				RunbookID: "RB-K8S-POD-CRASHLOOP",
-			})
+			findings = append(findings, newFinding(target, "pod", model.SeverityCrit, "K8S_POD_FAILED", "RB-K8S-POD-CRASHLOOP",
+				msg))
 		}
 	}
 
@@ -107,68 +93,33 @@ func inspectContainerStatus(target string, cs corev1.ContainerStatus) []model.Fi
 		reason := cs.State.Waiting.Reason
 		switch reason {
 		case "CrashLoopBackOff":
-			findings = append(findings, model.Finding{
-				Layer:     "k8s",
-				Target:    target,
-				Category:  "pod",
-				Severity:  model.SeverityCrit,
-				Code:      "K8S_POD_CRASHLOOP",
-				Message:   fmt.Sprintf("container %s in CrashLoopBackOff (restarts=%d): %s", cs.Name, cs.RestartCount, cs.State.Waiting.Message),
-				RunbookID: "RB-K8S-POD-CRASHLOOP",
-			})
+			findings = append(findings, newFinding(target, "pod", model.SeverityCrit, "K8S_POD_CRASHLOOP", "RB-K8S-POD-CRASHLOOP",
+				fmt.Sprintf("container %s in CrashLoopBackOff (restarts=%d): %s", cs.Name, cs.RestartCount, cs.State.Waiting.Message)))
 			flaggedRestartCause = true
 		case "ImagePullBackOff", "ErrImagePull", "CreateContainerConfigError":
-			findings = append(findings, model.Finding{
-				Layer:     "k8s",
-				Target:    target,
-				Category:  "pod",
-				Severity:  model.SeverityCrit,
-				Code:      "K8S_POD_IMAGEPULL",
-				Message:   fmt.Sprintf("container %s waiting (%s): %s", cs.Name, reason, cs.State.Waiting.Message),
-				RunbookID: "RB-K8S-POD-CRASHLOOP",
-			})
+			findings = append(findings, newFinding(target, "pod", model.SeverityCrit, "K8S_POD_IMAGEPULL", "RB-K8S-POD-CRASHLOOP",
+				fmt.Sprintf("container %s waiting (%s): %s", cs.Name, reason, cs.State.Waiting.Message)))
 			flaggedRestartCause = true
 		}
 	}
 
 	if isOOMKilled(cs.State.Terminated) || isOOMKilled(cs.LastTerminationState.Terminated) {
-		findings = append(findings, model.Finding{
-			Layer:     "k8s",
-			Target:    target,
-			Category:  "pod",
-			Severity:  model.SeverityCrit,
-			Code:      "K8S_POD_OOMKILLED",
-			Message:   fmt.Sprintf("container %s terminated with OOMKilled (restarts=%d)", cs.Name, cs.RestartCount),
-			RunbookID: "RB-K8S-POD-OOM",
-		})
+		findings = append(findings, newFinding(target, "pod", model.SeverityCrit, "K8S_POD_OOMKILLED", "RB-K8S-POD-OOM",
+			fmt.Sprintf("container %s terminated with OOMKilled (restarts=%d)", cs.Name, cs.RestartCount)))
 		flaggedRestartCause = true
 	} else if cs.State.Terminated != nil && cs.State.Terminated.ExitCode != 0 {
 		code := "K8S_POD_FAILED"
 		if cs.RestartCount > 0 {
 			code = "K8S_POD_CRASHLOOP"
 		}
-		findings = append(findings, model.Finding{
-			Layer:     "k8s",
-			Target:    target,
-			Category:  "pod",
-			Severity:  model.SeverityCrit,
-			Code:      code,
-			Message:   fmt.Sprintf("container %s terminated with %s (exit=%d, restarts=%d)", cs.Name, cs.State.Terminated.Reason, cs.State.Terminated.ExitCode, cs.RestartCount),
-			RunbookID: "RB-K8S-POD-CRASHLOOP",
-		})
+		findings = append(findings, newFinding(target, "pod", model.SeverityCrit, code, "RB-K8S-POD-CRASHLOOP",
+			fmt.Sprintf("container %s terminated with %s (exit=%d, restarts=%d)", cs.Name, cs.State.Terminated.Reason, cs.State.Terminated.ExitCode, cs.RestartCount)))
 		flaggedRestartCause = true
 	}
 
 	if !flaggedRestartCause && cs.RestartCount >= highRestartThreshold {
-		findings = append(findings, model.Finding{
-			Layer:     "k8s",
-			Target:    target,
-			Category:  "pod",
-			Severity:  model.SeverityWarn,
-			Code:      "K8S_POD_HIGH_RESTARTS",
-			Message:   fmt.Sprintf("container %s restart count %d >= %d", cs.Name, cs.RestartCount, highRestartThreshold),
-			RunbookID: "RB-K8S-POD-CRASHLOOP",
-		})
+		findings = append(findings, newFinding(target, "pod", model.SeverityWarn, "K8S_POD_HIGH_RESTARTS", "RB-K8S-POD-CRASHLOOP",
+			fmt.Sprintf("container %s restart count %d >= %d", cs.Name, cs.RestartCount, highRestartThreshold)))
 	}
 
 	return findings
@@ -181,15 +132,8 @@ func notReadyFinding(target string, cs corev1.ContainerStatus) (model.Finding, b
 	if cs.Ready || running == nil || time.Since(running.StartedAt.Time) < notReadyGrace {
 		return model.Finding{}, false
 	}
-	return model.Finding{
-		Layer:     "k8s",
-		Target:    target,
-		Category:  "pod",
-		Severity:  model.SeverityWarn,
-		Code:      "K8S_POD_NOT_READY",
-		Message:   fmt.Sprintf("container %s Running for %s but not Ready (readiness probe failing?)", cs.Name, time.Since(running.StartedAt.Time).Round(time.Minute)),
-		RunbookID: "RB-K8S-POD-NOTREADY",
-	}, true
+	return newFinding(target, "pod", model.SeverityWarn, "K8S_POD_NOT_READY", "RB-K8S-POD-NOTREADY",
+		fmt.Sprintf("container %s Running for %s but not Ready (readiness probe failing?)", cs.Name, time.Since(running.StartedAt.Time).Round(time.Minute))), true
 }
 
 func isOOMKilled(term *corev1.ContainerStateTerminated) bool {

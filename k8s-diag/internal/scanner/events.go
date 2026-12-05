@@ -85,15 +85,8 @@ func ScanWarningEvents(ctx context.Context, client kubernetes.Interface, namespa
 	findings := make([]model.Finding, 0, len(keys))
 	for _, k := range keys {
 		v := agg[k]
-		findings = append(findings, model.Finding{
-			Layer:     "k8s",
-			Target:    fmt.Sprintf("%s/%s", k.namespace, k.object),
-			Category:  "event",
-			Severity:  model.SeverityWarn,
-			Code:      "K8S_WARNING_EVENT",
-			Message:   fmt.Sprintf("%s (x%d): %s", k.reason, v.count, v.message),
-			RunbookID: "RB-K8S-EVENTS",
-		})
+		findings = append(findings, newFinding(fmt.Sprintf("%s/%s", k.namespace, k.object), "event", model.SeverityWarn, "K8S_WARNING_EVENT", "RB-K8S-EVENTS",
+			fmt.Sprintf("%s (x%d): %s", k.reason, v.count, v.message)))
 	}
 
 	return findings, nil

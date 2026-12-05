@@ -79,15 +79,8 @@ func checkContainerResources(kind, ns, name string, containers []corev1.Containe
 		}
 
 		if len(missing) > 0 {
-			findings = append(findings, model.Finding{
-				Layer:     "k8s",
-				Target:    target,
-				Category:  "workload_resources",
-				Severity:  model.SeverityWarn,
-				Code:      "K8S_WORKLOAD_NO_RESOURCES",
-				Message:   fmt.Sprintf("container %s missing %s", c.Name, strings.Join(missing, ", ")),
-				RunbookID: "RB-K8S-RESOURCES",
-			})
+			findings = append(findings, newFinding(target, "workload_resources", model.SeverityWarn, "K8S_WORKLOAD_NO_RESOURCES", "RB-K8S-RESOURCES",
+				fmt.Sprintf("container %s missing %s", c.Name, strings.Join(missing, ", "))))
 		}
 	}
 

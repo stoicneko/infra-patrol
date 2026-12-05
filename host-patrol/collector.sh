@@ -39,8 +39,9 @@ else
   MEM_USED_PCT=0
 fi
 
-read -r DISK_MAX_PCT DISK_MAX_MOUNT <<< "$(
-  (df -P -x tmpfs -x devtmpfs -x squashfs 2>/dev/null || df -P 2>/dev/null) | awk '
+# max_usage DF_FLAG: print "<highest use%> <mount>" across real filesystems for `df -P` or `df -Pi`.
+max_usage() {
+  (df "$1" -x tmpfs -x devtmpfs -x squashfs 2>/dev/null || df "$1" 2>/dev/null) | awk '
     BEGIN { max_pct = 0; max_mnt = "/" }
     NR > 1 && $1 !~ /^(tmpfs|devtmpfs|squashfs)$/ && $5 ~ /^[0-9]+%$/ {
       pct = $5 + 0
@@ -52,22 +53,10 @@ read -r DISK_MAX_PCT DISK_MAX_MOUNT <<< "$(
     }
     END { printf "%d %s\n", max_pct, max_mnt }
   '
-)"
+}
 
-read -r INODE_MAX_PCT INODE_MAX_MOUNT <<< "$(
-  (df -Pi -x tmpfs -x devtmpfs -x squashfs 2>/dev/null || df -Pi 2>/dev/null) | awk '
-    BEGIN { max_pct = 0; max_mnt = "/" }
-    NR > 1 && $1 !~ /^(tmpfs|devtmpfs|squashfs)$/ && $5 ~ /^[0-9]+%$/ {
-      pct = $5 + 0
-      if (pct >= max_pct) {
-        max_pct = pct
-        max_mnt = $6
-        for (i = 7; i <= NF; i++) max_mnt = max_mnt " " $i
-      }
-    }
-    END { printf "%d %s\n", max_pct, max_mnt }
-  '
-)"
+read -r DISK_MAX_PCT DISK_MAX_MOUNT <<< "$(max_usage -P)"
+read -r INODE_MAX_PCT INODE_MAX_MOUNT <<< "$(max_usage -Pi)"
 
 ZOMBIE_COUNT="$(ps -eo stat= 2>/dev/null | awk '$1 ~ /^Z/ { c++ } END { print c + 0 }')"
 ZOMBIE_COUNT="${ZOMBIE_COUNT:-0}"

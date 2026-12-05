@@ -44,15 +44,8 @@ func ScanNodes(ctx context.Context, client kubernetes.Interface) ([]model.Findin
 					reason = readyCond.Reason
 				}
 			}
-			findings = append(findings, model.Finding{
-				Layer:     "k8s",
-				Target:    node.Name,
-				Category:  "node",
-				Severity:  model.SeverityCrit,
-				Code:      "K8S_NODE_NOT_READY",
-				Message:   fmt.Sprintf("node Ready=%s (%s)", status, reason),
-				RunbookID: "RB-K8S-NODE",
-			})
+			findings = append(findings, newFinding(node.Name, "node", model.SeverityCrit, "K8S_NODE_NOT_READY", "RB-K8S-NODE",
+				fmt.Sprintf("node Ready=%s (%s)", status, reason)))
 			nodeIssues++
 		}
 
@@ -63,29 +56,15 @@ func ScanNodes(ctx context.Context, client kubernetes.Interface) ([]model.Findin
 				if detail == "" {
 					detail = cond.Reason
 				}
-				findings = append(findings, model.Finding{
-					Layer:     "k8s",
-					Target:    node.Name,
-					Category:  "node",
-					Severity:  model.SeverityWarn,
-					Code:      "K8S_NODE_PRESSURE",
-					Message:   fmt.Sprintf("node condition %s=True (%s)", pt, detail),
-					RunbookID: "RB-K8S-NODE",
-				})
+				findings = append(findings, newFinding(node.Name, "node", model.SeverityWarn, "K8S_NODE_PRESSURE", "RB-K8S-NODE",
+					fmt.Sprintf("node condition %s=True (%s)", pt, detail)))
 				nodeIssues++
 			}
 		}
 
 		if nodeIssues == 0 {
-			findings = append(findings, model.Finding{
-				Layer:     "k8s",
-				Target:    node.Name,
-				Category:  "node",
-				Severity:  model.SeverityOK,
-				Code:      "K8S_NODE_OK",
-				Message:   "node Ready and no pressure conditions",
-				RunbookID: "",
-			})
+			findings = append(findings, newFinding(node.Name, "node", model.SeverityOK, "K8S_NODE_OK", "",
+				"node Ready and no pressure conditions"))
 		}
 	}
 

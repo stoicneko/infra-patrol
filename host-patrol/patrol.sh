@@ -131,6 +131,23 @@ to_int() {
   fi
 }
 
+# check_threshold VALUE WARN CRIT CATEGORY CODE RUNBOOK MSG_PREFIX UNIT
+# Emits a CRIT or WARN finding ("<prefix> >= <threshold><unit>") and returns 0, or returns 1 if healthy.
+# Uses the caller's $target and $out_file (bash dynamic scoping inside evaluate_metrics_kv).
+check_threshold() {
+  local value="$1" warn="$2" crit="$3" category="$4" code="$5" runbook="$6" prefix="$7" unit="$8"
+  local severity threshold
+  if [[ "$value" -ge "$crit" ]]; then
+    severity="CRIT" threshold="$crit"
+  elif [[ "$value" -ge "$warn" ]]; then
+    severity="WARN" threshold="$warn"
+  else
+    return 1
+  fi
+  emit_finding "$target" "$category" "$severity" "$code" \
+    "${prefix} >= ${threshold}${unit}" "$runbook" >> "$out_file"
+}
+
 evaluate_metrics_kv() {
   local target="$1"
   local kv_data="$2"
@@ -191,65 +208,18 @@ evaluate_metrics_kv() {
     issues=$((issues + 1))
   fi
 
-  if [[ "$MEM_USED_PCT" -ge "$MEM_CRIT_PCT" ]]; then
-    emit_finding "$target" "memory" "CRIT" "HOST_MEM_HIGH" \
-      "memory usage ${MEM_USED_PCT}% >= ${MEM_CRIT_PCT}%" "RB-HOST-MEM" >> "$out_file"
-    issues=$((issues + 1))
-  elif [[ "$MEM_USED_PCT" -ge "$MEM_WARN_PCT" ]]; then
-    emit_finding "$target" "memory" "WARN" "HOST_MEM_HIGH" \
-      "memory usage ${MEM_USED_PCT}% >= ${MEM_WARN_PCT}%" "RB-HOST-MEM" >> "$out_file"
-    issues=$((issues + 1))
-  fi
-
-  if [[ "$DISK_MAX_PCT" -ge "$DISK_CRIT_PCT" ]]; then
-    emit_finding "$target" "disk" "CRIT" "HOST_DISK_HIGH" \
-      "disk usage ${DISK_MAX_PCT}% on ${DISK_MAX_MOUNT} >= ${DISK_CRIT_PCT}%" "RB-HOST-DISK" >> "$out_file"
-    issues=$((issues + 1))
-  elif [[ "$DISK_MAX_PCT" -ge "$DISK_WARN_PCT" ]]; then
-    emit_finding "$target" "disk" "WARN" "HOST_DISK_HIGH" \
-      "disk usage ${DISK_MAX_PCT}% on ${DISK_MAX_MOUNT} >= ${DISK_WARN_PCT}%" "RB-HOST-DISK" >> "$out_file"
-    issues=$((issues + 1))
-  fi
-
-  if [[ "$INODE_MAX_PCT" -ge "$INODE_CRIT_PCT" ]]; then
-    emit_finding "$target" "inode" "CRIT" "HOST_INODE_HIGH" \
-      "inode usage ${INODE_MAX_PCT}% on ${INODE_MAX_MOUNT} >= ${INODE_CRIT_PCT}%" "RB-HOST-INODE" >> "$out_file"
-    issues=$((issues + 1))
-  elif [[ "$INODE_MAX_PCT" -ge "$INODE_WARN_PCT" ]]; then
-    emit_finding "$target" "inode" "WARN" "HOST_INODE_HIGH" \
-      "inode usage ${INODE_MAX_PCT}% on ${INODE_MAX_MOUNT} >= ${INODE_WARN_PCT}%" "RB-HOST-INODE" >> "$out_file"
-    issues=$((issues + 1))
-  fi
-
-  if [[ "$ZOMBIE_COUNT" -ge "$ZOMBIE_CRIT_COUNT" ]]; then
-    emit_finding "$target" "zombie" "CRIT" "HOST_ZOMBIE_PROC" \
-      "zombie process count ${ZOMBIE_COUNT} >= ${ZOMBIE_CRIT_COUNT}" "RB-HOST-ZOMBIE" >> "$out_file"
-    issues=$((issues + 1))
-  elif [[ "$ZOMBIE_COUNT" -ge "$ZOMBIE_WARN_COUNT" ]]; then
-    emit_finding "$target" "zombie" "WARN" "HOST_ZOMBIE_PROC" \
-      "zombie process count ${ZOMBIE_COUNT} >= ${ZOMBIE_WARN_COUNT}" "RB-HOST-ZOMBIE" >> "$out_file"
-    issues=$((issues + 1))
-  fi
-
-  if [[ "$TCP_TIME_WAIT" -ge "$TIME_WAIT_CRIT" ]]; then
-    emit_finding "$target" "tcp_state" "CRIT" "HOST_TCP_TIME_WAIT" \
-      "TCP TIME-WAIT count ${TCP_TIME_WAIT} >= ${TIME_WAIT_CRIT}" "RB-HOST-TCP-TIME-WAIT" >> "$out_file"
-    issues=$((issues + 1))
-  elif [[ "$TCP_TIME_WAIT" -ge "$TIME_WAIT_WARN" ]]; then
-    emit_finding "$target" "tcp_state" "WARN" "HOST_TCP_TIME_WAIT" \
-      "TCP TIME-WAIT count ${TCP_TIME_WAIT} >= ${TIME_WAIT_WARN}" "RB-HOST-TCP-TIME-WAIT" >> "$out_file"
-    issues=$((issues + 1))
-  fi
-
-  if [[ "$TCP_CLOSE_WAIT" -ge "$CLOSE_WAIT_CRIT" ]]; then
-    emit_finding "$target" "tcp_state" "CRIT" "HOST_TCP_CLOSE_WAIT" \
-      "TCP CLOSE-WAIT count ${TCP_CLOSE_WAIT} >= ${CLOSE_WAIT_CRIT}" "RB-HOST-TCP-CLOSE-WAIT" >> "$out_file"
-    issues=$((issues + 1))
-  elif [[ "$TCP_CLOSE_WAIT" -ge "$CLOSE_WAIT_WARN" ]]; then
-    emit_finding "$target" "tcp_state" "WARN" "HOST_TCP_CLOSE_WAIT" \
-      "TCP CLOSE-WAIT count ${TCP_CLOSE_WAIT} >= ${CLOSE_WAIT_WARN}" "RB-HOST-TCP-CLOSE-WAIT" >> "$out_file"
-    issues=$((issues + 1))
-  fi
+  check_threshold "$MEM_USED_PCT" "$MEM_WARN_PCT" "$MEM_CRIT_PCT" memory HOST_MEM_HIGH RB-HOST-MEM \
+    "memory usage ${MEM_USED_PCT}%" "%" && issues=$((issues + 1))
+  check_threshold "$DISK_MAX_PCT" "$DISK_WARN_PCT" "$DISK_CRIT_PCT" disk HOST_DISK_HIGH RB-HOST-DISK \
+    "disk usage ${DISK_MAX_PCT}% on ${DISK_MAX_MOUNT}" "%" && issues=$((issues + 1))
+  check_threshold "$INODE_MAX_PCT" "$INODE_WARN_PCT" "$INODE_CRIT_PCT" inode HOST_INODE_HIGH RB-HOST-INODE \
+    "inode usage ${INODE_MAX_PCT}% on ${INODE_MAX_MOUNT}" "%" && issues=$((issues + 1))
+  check_threshold "$ZOMBIE_COUNT" "$ZOMBIE_WARN_COUNT" "$ZOMBIE_CRIT_COUNT" zombie HOST_ZOMBIE_PROC RB-HOST-ZOMBIE \
+    "zombie process count ${ZOMBIE_COUNT}" "" && issues=$((issues + 1))
+  check_threshold "$TCP_TIME_WAIT" "$TIME_WAIT_WARN" "$TIME_WAIT_CRIT" tcp_state HOST_TCP_TIME_WAIT RB-HOST-TCP-TIME-WAIT \
+    "TCP TIME-WAIT count ${TCP_TIME_WAIT}" "" && issues=$((issues + 1))
+  check_threshold "$TCP_CLOSE_WAIT" "$CLOSE_WAIT_WARN" "$CLOSE_WAIT_CRIT" tcp_state HOST_TCP_CLOSE_WAIT RB-HOST-TCP-CLOSE-WAIT \
+    "TCP CLOSE-WAIT count ${TCP_CLOSE_WAIT}" "" && issues=$((issues + 1))
 
   if [[ -n "$PORTS_DOWN" && "$PORTS_DOWN" != "none" ]]; then
     emit_finding "$target" "port" "CRIT" "HOST_PORT_DOWN" \
