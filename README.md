@@ -38,7 +38,7 @@ flowchart LR
     {
       "layer": "host | k8s",
       "target": "db-01 | default/worker-crash",
-      "category": "cpu_load | memory | disk | inode | zombie | tcp_state | port | node | pod | workload_resources | event",
+      "category": "cpu_load | memory | disk | inode | zombie | tcp_state | port | node | pod | workload_resources | event | api",
       "severity": "OK | WARN | CRIT",
       "code": "HOST_INODE_HIGH | K8S_POD_CRASHLOOP | ...",
       "message": "concise factual detail",
